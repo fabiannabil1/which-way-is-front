@@ -8,7 +8,7 @@ Sudut kotak OBB hanya terdefinisi modulo 180°, jadi arah hadap 360° diambil da
 Saat gambar blur, 'depan' hilang atau terdeteksi di ujung yang salah, sehingga arah terbalik 180° selama beberapa frame
 dan controller membelokkan robot ke arah yang salah.
 
-PDF: [paper1_hmm.pdf](paper1_hmm.pdf)
+PDF: [Two-Hypothesis Decoding for Temporally Consistent 360-Degree Heading from Lightweight Oriented Object Detectors in Overhead-Camera Robot Localization.pdf](Two-Hypothesis%20Decoding%20for%20Temporally%20Consistent%20360-Degree%20Heading%20from%20Lightweight%20Oriented%20Object%20Detectors%20in%20Overhead-Camera%20Robot%20Localization.pdf)
 
 ## Paper 1: decoder HMM dua hipotesis
 *Two-Hypothesis Decoding for Temporally Consistent 360° Heading from Lightweight Oriented Object Detectors in Overhead-Camera Robot Localization*
