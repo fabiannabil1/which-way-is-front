@@ -1,54 +1,128 @@
-# Which way is front? Heading 360° robot dari detektor OBB ringan
+# Which way is front?
 
-Jurnal riset di GitHub, masih progres. Arsip PDF **draf** lima paper (IEEEtran, status 2026-12-06). Sumber LaTeX, kode, dan data eksperimen tidak ada di sini;
-semua angka di paper berasal dari `experiment/runs/` di folder riset utama. Paper 1 masih berbasis simulasi dan video yang sudah ada;
-paper 2–5 menambahkan rekaman robot baru (video mentah, tak pernah dipakai melatih detektor) dengan ground truth dari marker ArUco.
+**Temporally consistent 360° heading for robots tracked by a lightweight oriented object detector.**
 
-**Masalah.** Robot differential-drive dilacak kamera atap dengan YOLO11n-OBB dua kelas (`robot`, `depan`). Sudut kotak OBB
-hanya terdefinisi modulo 180°, jadi arah hadap 360° diambil dari bagian 'depan' yang terdeteksi. Saat gambar blur atau robot
-tertutup, 'depan' hilang atau muncul di ujung yang salah: arah terbalik 180° dan controller membelokkan robot ke arah yang salah.
+An overhead camera with an oriented-box (OBB) detector such as YOLO11n-OBB gives a robot's position and box axis,
+but a box angle is only defined modulo 180°. The usual fix is a second class for the robot's *front part*, which fails
+under motion blur or occlusion: the heading flips by 180° and the controller steers the wrong way.
+This repository holds five draft papers on the problem and `heading360`, a small Python package with every method
+from them, so they can be used on other robots.
 
-| # | Paper | Hlm | Inti hasil | |
-|---|---|---|---|---|
-| 1 | Two-Hypothesis Decoding (HMM dua hipotesis) | 7 | positif pada simulasi blur, setara filter pada log fisik | [PDF](Paper%201%20-%20Two-Hypothesis%20Decoding%20for%20Temporally%20Consistent%20360-Degree%20Heading%20from%20Lightweight%20Oriented%20Object%20Detectors%20in%20Overhead-Camera%20Robot%20Localization.pdf) |
-| 2 | Control-Aware Resolution (HMM + tanda perintah roda) | 5 | positif bila 'depan' sering hilang, tanpa gain bila 'depan' andal | [PDF](Paper%202%20-%20Control-Aware%20Resolution%20of%20the%20180-Degree%20Heading%20Ambiguity%20for%20Robots%20Localized%20by%20Lightweight%20Oriented%20Detectors.pdf) |
-| 3 | Self-Training the Front-Part Detector | 4 | negatif (dengan analisis penyebab) | [PDF](Paper%203%20-%20Can%20a%20Temporal%20Heading%20Decoder%20Supervise%20Its%20Own%20Detector%20-%20Self-Training%20the%20Front-Part%20Detector%20of%20an%20Overhead%20Robot%20Tracker.pdf) |
-| 4 | Neural HMM (decoder dilatih end-to-end) | 4 | negatif di data lama; positif di data yang lebih sulit + perintah roda | [PDF](Paper%204%20-%20When%20Does%20End-to-End%20Training%20Help%20a%20Two-Hypothesis%20Heading%20Decoder%20-%20A%20Neural%20HMM%20for%20360-Degree%20Heading.pdf) |
-| 5 | Field Study: kapan perlu penalaran temporal | 9 | aturan HOLD sederhana cukup; HOLD+ω untuk oklusi saat berputar | [PDF](Paper%205%20-%20When%20Does%20a%20Robot%20Need%20Temporal%20Reasoning%20to%20Know%20Which%20Way%20It%20Faces%20-%20A%20Field%20Study%20of%20360-Degree%20Heading.pdf) |
+> Status: independent research, drafts (December 2026). One robot, one room, one camera; see the limitations below.
 
-## Paper 1: decoder HMM dua hipotesis
-Pilihan depan/belakang diperlakukan sebagai variabel laten diskret: HMM dua state (θ dan θ+π) menggabungkan bukti 'depan',
-arah gerak, dan prior rotasi, lalu didekode dengan Viterbi fixed-lag, tanpa pelatihan (sekitar 0,03 ms per frame).
-Pada simulasi percepatan 2–8× dengan blur sintetis (dua video, parameter dipilih lintas-video), HMM lag 3 membalik 29 frame
-dari 14 kondisi, dibanding 83–120 untuk filter kontinuitas dan HOLD. Pada 72 log closed-loop tidak lebih baik dari filter.
-*Batasan:* label semu; kedua video ikut menyumbang frame ke data latih detektor.
+## Papers
 
-## Paper 2: tanda perintah roda sebagai bukti arah gerak
-Pelacak hewan/kendaraan mengasumsikan objek bergerak maju; robot yang dikendalikan sering mundur, tetapi tahu tanda perintah
-rodanya sendiri. Tanda itu (setelah stabil 5 frame, ±210 ms) dimasukkan ke HMM. Pada 72 log fisik: salah 3,04% vs 4,20%
-(HMM tanpa perintah) dan 11,12% (per-frame). Pada 32 sesi baru dengan marker ArUco (78 564 frame): keduanya 0,12–0,15%
-(tanpa gain); bila 'depan' dihapus 95% secara bersemburan: 1,30% → 0,26%.
+| # | Paper | Method in `heading360` | Result in one line |
+|---|---|---|---|
+| 1 | [Two-Hypothesis Decoding for Temporally Consistent 360° Heading](papers/Paper%201%20-%20Two-Hypothesis%20Decoding%20for%20Temporally%20Consistent%20360-Degree%20Heading%20from%20Lightweight%20Oriented%20Object%20Detectors%20in%20Overhead-Camera%20Robot%20Localization.pdf) | `TwoHypothesisHMM` | fewer flips than continuity filters on synthetic blur; no gain on closed-loop logs |
+| 2 | [Control-Aware Resolution of the 180° Heading Ambiguity](papers/Paper%202%20-%20Control-Aware%20Resolution%20of%20the%20180-Degree%20Heading%20Ambiguity%20for%20Robots%20Localized%20by%20Lightweight%20Oriented%20Detectors.pdf) | `TwoHypothesisHMM` + `CommandSign` | the wheel-command sign replaces the "moves forward" assumption; helps when the front part is often missing |
+| 3 | [Can a Temporal Heading Decoder Supervise Its Own Detector?](papers/Paper%203%20-%20Can%20a%20Temporal%20Heading%20Decoder%20Supervise%20Its%20Own%20Detector%20-%20Self-Training%20the%20Front-Part%20Detector%20of%20an%20Overhead%20Robot%20Tracker.pdf) | `selftrain` | negative: fine-tuning helps through domain adaptation, not through the temporal labels |
+| 4 | [When Does End-to-End Training Help a Two-Hypothesis Heading Decoder?](papers/Paper%204%20-%20When%20Does%20End-to-End%20Training%20Help%20a%20Two-Hypothesis%20Heading%20Decoder%20-%20A%20Neural%20HMM%20for%20360-Degree%20Heading.pdf) | `neural_hmm` | only with ambiguous training data; with wheel commands the best decoder we tested |
+| 5 | [When Does a Robot Need Temporal Reasoning to Know Which Way It Faces?](papers/Paper%205%20-%20When%20Does%20a%20Robot%20Need%20Temporal%20Reasoning%20to%20Know%20Which%20Way%20It%20Faces%20-%20A%20Field%20Study%20of%20360-Degree%20Heading.pdf) | `Hold`, `HoldOmega`, `DetectionGate`, `fusion` | on unseen recordings a simple hold rule is enough; propagate it with the commanded turn rate during occlusions |
 
-## Paper 3: bisakah decoder temporal melatih detektornya sendiri?
-Label 'depan' otomatis dari HMM offline → fine-tune YOLO. Pilot: self-training naif sama baiknya; gain berasal dari adaptasi
-domain. Diulang pada 32 sesi ber-marker × 3 seed: label HMM/perintah mengurangi 'depan' hilang (b0 473–569 → cmd 115–242
-frame) tetapi menambah 'depan' di ujung salah (1–8 → 22–63); setelah decoder temporal tidak ada yang mengalahkan detektor
-terpasang (16 frame salah). Catatan reprodusibilitas: Ultralytics 8.4.67 mengabaikan `seed` untuk dataloader.
+## Which method should I use?
 
-## Paper 4: Neural HMM
-Biaya HMM jadi parameter terlatih (+ skor visual), dilatih dengan loss CRF linear-chain. Di data lama negatif: data latih
-hampir tanpa frame ambigu (10,7 dan 12,0 frame salah vs 8 tanpa latih). Pada rekaman baru dengan 'depan' dihapus bersemburan
-dan robot mundur: 1,64% → 0,06%; dengan bukti gerak berarah perintah roda menjadi decoder terbaik (0,003%, dan 0,14% saat
-'depan' hilang 80%).
+From the field study (paper 5), on recordings the detector never saw, checked against a fiducial marker on the robot:
 
-## Paper 5: studi lapangan pada rekaman yang tak pernah dilihat detektor
-7 sesi baru (24 222 frame) + 3 sesi ber-marker. 'Depan' hampir tidak pernah di ujung salah tetapi hilang sampai 25% frame.
-Aturan HOLD (tahan arah terakhir pada sumbu kotak sekarang) salah 0,12% frame ber-marker, setara HMM+perintah dan lebih baik
-dari semua metode berasumsi maju (3,3–11,5%). HOLD gagal bila robot berputar ≥90° saat tertutup (73–100% jendela);
-HOLD+ω (rambatkan dengan laju putar dari perintah roda) menurunkan ke 0–14%. Pada robot live dengan penutup virtual: 0 dari
-1 790 frame tertutup salah. Dalam loop tertutup (coverage path planning), heading per-frame membuat robot melaju terbalik di
-setiap sesi; HOLD+ω tidak pernah.
+* **Front part reliable, robot mostly visible:** `Hold`. Use the front part when detected; otherwise keep the last
+  heading, snapped to the current box axis. Wrong on 0.12% of marker-labelled frames, no parameters.
+* **Robot can be hidden while it turns** (people, arms, other robots): `HoldOmega` with an `OmegaTable` fitted on
+  your robot's wheel commands, plus `DetectionGate` against look-alikes. HOLD fails when the robot turns by 90° or
+  more while hidden; HOLD+ω does not, as long as the commands are within the range it was calibrated on.
+* **Front part often missing and the robot reverses:** `TwoHypothesisHMM` with `CommandSign` (paper 2). Do not use
+  the HMM *without* commands on a robot that reverses: it assumes forward motion and flips.
+* **You have labelled sequences and want learned costs:** `neural_hmm.train` (paper 4), on sequences with the front
+  part removed in bursts and with reversing; otherwise training learns nothing.
 
-## Batasan bersama
-Satu robot, satu ruangan, satu kamera. Oklusi sebagian besar disimulasikan atau digambar; oklusi fisik baru 12 jendela.
-Aturan HOLD+ω dirancang setelah melihat hasil oklusi simulasi (dinyatakan eksplisit di paper 5).
+## Install
+
+```bash
+git clone https://github.com/fabiannabil1/which-way-is-front && cd which-way-is-front
+pip install -e .            # NumPy only
+pip install -e ".[torch]"   # + neural_hmm, fusion
+pip install -e ".[yolo]"    # + examples/run_video.py
+```
+
+## Quick start
+
+```python
+import heading360 as h3
+
+gate = h3.DetectionGate(robot_classes=("robot",), front_classes=("front",))
+hold = h3.Hold()
+hmm = h3.TwoHypothesisHMM(**h3.DEFAULT_PARAMS, lag=0)   # lag 0 = strictly causal
+cmd_sign = h3.CommandSign(window=5)
+
+for f, (frame, (left, right)) in enumerate(stream):     # your camera frames + wheel commands
+    dets = h3.from_ultralytics(model(frame)[0])          # or build h3.Detection(cls, conf, poly4x2) yourself
+    obs = gate(f, dets)                                   # Observation or None
+    heading = hold.update(obs)                            # radians, image coordinates (y down)
+    decided = hmm.step(obs, cmd_sign.update(left, right)) # (frame index, heading) or None
+```
+
+With commands and a turn-rate table:
+
+```python
+table = h3.OmegaTable.fit(h3.OmegaTable.samples(axis_per_frame, left, right, fps=30))  # from a recording without occlusion
+hw = h3.HoldOmega(table, delay_frames=6)                  # robot response delay, 0.2 s at 30 fps for ours
+heading = hw.update(obs, t, (left, right))                # call every frame, also when obs is None
+```
+
+## Examples
+
+```bash
+python examples/evaluate_sample.py          # all estimators on a bundled recording, against the marker reference
+python examples/run_video.py --weights weights/robot_obb_2class.pt --source video.mp4 --out out.mp4
+```
+
+`examples/evaluate_sample.py` on the bundled session (5 409 frames, fast spins and reversing, never seen by the detector):
+
+| method | wrong frames | windows still wrong after a 2 s occlusion during a spin |
+|---|---|---|
+| per-frame front part (B0) | 16.12% (mostly no front part) | – |
+| HOLD | 0.09% | 3 / 19 |
+| HOLD+ω | 0.09% | 1 / 19 |
+| HMM, forward-motion assumption, lag 3 | 5.36% | 10 / 19 |
+| HMM + command sign, lag 3 | 0.00% | 1 / 19 |
+
+One session only; the papers report all sessions.
+
+## What is in the repository
+
+```
+heading360/      the package
+  observation.py   Detection, Observation, associate(), from_ultralytics()
+  gate.py          DetectionGate = DistractorMap + JumpGate                          (paper 5)
+  hold.py          Hold, HoldOmega, OmegaTable                                       (paper 5)
+  hmm.py           TwoHypothesisHMM, CommandSign                                     (papers 1, 2)
+  neural_hmm.py    NeuralHMM, features(), train()            [PyTorch]               (paper 4)
+  fusion.py        Fusion GRU "F1", FusionLive, train()      [PyTorch]               (paper 5)
+  selftrain.py     FrontTemplate, YOLO-OBB pseudo-labels                             (paper 3)
+examples/        evaluate_sample.py, run_video.py, data/ (one recording: detections, wheel commands, marker heading)
+weights/         YOLO11n-OBB, classes 'robot' and 'depan' (= front), trained on 155 images of our robot only
+papers/          the five draft papers (PDF)
+tests/           python -m pytest tests
+```
+
+The core estimators reproduce, frame for frame, the experiment code used for the papers (checked on 13 recordings,
+including the gate, the command sign and the HMM at lags 0, 3 and 30).
+
+## Data format
+
+A detection is a class name, a confidence and the 4 corner points of the box in pixels. `read_detections_csv` reads
+CSV files with columns `frame, cls, conf, x1, y1, x2, y2, x3, y3, x4, y4`. Headings are radians in image coordinates
+(x right, y down). Wheel commands are whatever your robot uses (we used PWM values); only their sign (HMM) and the
+learned turn rate per command pair (HOLD+ω) matter.
+
+## Limitations
+
+All results come from one differential-drive robot, one room and one overhead camera. Most occlusions were removed
+or drawn into the images; only twelve were physical. HOLD+ω and the gate were designed after seeing simulated
+occlusions (stated in paper 5). The bundled detector will not work on other robots: train a two-class OBB model on
+your own images. The papers are drafts and have not been peer reviewed.
+
+## License
+
+Code and sample data: MIT. The detector weights in `weights/` were trained with Ultralytics YOLO and carry its
+AGPL-3.0 license (see `weights/README.md`). The `heading360` package itself does not depend on Ultralytics.
+If you use this, please cite the corresponding paper (drafts, PDF in `papers/`).

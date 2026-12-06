@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "heading360"
+version = "0.1.0"
+description = "Temporally consistent 360-degree heading for robots tracked by a lightweight oriented object detector"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Fabian Nabil" }]
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.21"]
+
+[project.optional-dependencies]
+torch = ["torch>=1.12"]
+yolo = ["ultralytics>=8.3", "opencv-python"]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["heading360"]
